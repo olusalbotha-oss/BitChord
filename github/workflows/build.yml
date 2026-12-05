@@ -1,0 +1,56 @@
+name: Build APK & IPA
+
+on:
+  push:
+    tags:
+      - 'v*' # Triggers whenever you push a tag like v1.0.0
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+      - uses: android-actions/setup-android@v3
+      - name: Install Android NDK
+        run: sdkmanager "ndk;26.1.10909125"
+      - run: npm install
+      - run: npx tauri android build --apk
+      - name: Upload APK to Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk
+
+  build-ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+      - run: npm install
+      - run: npx tauri ios build --export-method ad-hoc
+      - name: Package Unsigned IPA (for AltStore / SideStore)
+        run: |
+          mkdir -p Payload
+          cp -r src-tauri/gen/apple/build/arm64/*.app Payload/
+          zip -r AuraStream_iOS.ipa Payload
+      - name: Upload IPA to Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: AuraStream_iOS.ipa
